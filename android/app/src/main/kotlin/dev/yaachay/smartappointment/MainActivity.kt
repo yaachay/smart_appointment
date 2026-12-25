@@ -1,4 +1,4 @@
-package com.example.smart_appointment
+package dev.yaachay.smartappointment
 
 import io.flutter.embedding.android.FlutterActivity
 
