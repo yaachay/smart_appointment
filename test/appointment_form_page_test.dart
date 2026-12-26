@@ -14,7 +14,7 @@ void main() {
     await EasyLocalization.ensureInitialized();
   });
 
-  testWidgets('rejects letters embedded in a phone number', (tester) async {
+  testWidgets('validates required fields and phone format', (tester) async {
     await _pumpForm(tester, const AppointmentFormPage());
 
     expect(find.byType(AppointmentFormPage), findsOneWidget);
@@ -22,27 +22,33 @@ void main() {
     final fields = find.byType(TextFormField);
     expect(fields, findsNWidgets(3));
     await tester.enterText(fields.at(0), 'Sample Customer');
-    await tester.enterText(fields.at(1), '123abc4567');
+    await tester.enterText(fields.at(1), '1234567890');
+    await tester.enterText(fields.at(2), 'Sample address');
+
+    await tester.ensureVisible(find.text('Add Appointment'));
+    await tester.tap(find.text('Add Appointment'));
+    await tester.pumpAndSettle();
+    expect(find.text('Please select gender.'), findsOneWidget);
 
     await tester.tap(find.byType(DropdownButtonFormField<Gender>));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Male'));
     await tester.pumpAndSettle();
-    await tester.enterText(fields.at(2), 'Sample address');
+    await tester.ensureVisible(find.text('Add Appointment'));
+    await tester.tap(find.text('Add Appointment'));
+    await tester.pumpAndSettle();
+    expect(find.text('Please select appointment date.'), findsOneWidget);
 
+    await tester.enterText(fields.at(1), '123abc4567');
     await tester.ensureVisible(find.text('Add Appointment'));
     await tester.tap(find.text('Add Appointment'));
     await tester.pumpAndSettle();
 
     expect(find.text('Please enter a valid phone number.'), findsOneWidget);
   });
-
 }
 
-Future<void> _pumpForm(
-  WidgetTester tester,
-  AppointmentFormPage page,
-) async {
+Future<void> _pumpForm(WidgetTester tester, AppointmentFormPage page) async {
   tester.view.physicalSize = const Size(800, 1600);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);

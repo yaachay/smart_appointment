@@ -1,8 +1,12 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:smart_appointment/app/app.dart';
+import 'package:smart_appointment/core/core.dart';
+import 'package:smart_appointment/features/appointments/application/services/appointment_services.dart';
+import 'package:smart_appointment/features/appointments/domain/models/appointment.dart';
 import 'package:smart_appointment/features/customers/presentation/customers_page.dart';
 
 void main() {
@@ -21,10 +25,7 @@ void main() {
     expect(find.text('Aung Aung'), findsOneWidget);
     final searchField = find.byType(TextField);
     final searchDecorator = tester.widget<InputDecorator>(
-      find.descendant(
-        of: searchField,
-        matching: find.byType(InputDecorator),
-      ),
+      find.descendant(of: searchField, matching: find.byType(InputDecorator)),
     );
     expect(tester.getSize(searchField).height, 44);
     expect(
@@ -48,7 +49,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(
       tester.getTopLeft(find.text('Gender')).dy,
-      lessThan(tester.getTopLeft(find.byType(DropdownButtonFormField<String>)).dy),
+      lessThan(
+        tester.getTopLeft(find.byType(DropdownButtonFormField<String>)).dy,
+      ),
     );
     expect(
       tester.getTopLeft(find.text('Appointment Date')).dy,
@@ -90,10 +93,33 @@ Future<void> _pumpCustomersPage(WidgetTester tester) async {
           locale: context.locale,
           supportedLocales: context.supportedLocales,
           localizationsDelegates: context.localizationDelegates,
-          home: const CustomersPage(),
+          home: ProviderScope(
+            overrides: [
+              appointmentServicesProvider.overrideWith(
+                _TestAppointmentServices.new,
+              ),
+            ],
+            child: const CustomersPage(),
+          ),
         ),
       ),
     ),
   );
   await tester.pumpAndSettle();
+}
+
+class _TestAppointmentServices extends AppointmentServices {
+  @override
+  Future<List<Appointment>> build() async => [
+    Appointment(
+      appointmentId: 'appointment-1',
+      customerName: 'Aung Aung',
+      customerPhone: '+959405999313',
+      customerGender: Gender.male,
+      customerAvator: null,
+      customerDOB: DateTime(2001, 3, 1),
+      appointmentDate: DateTime.now(),
+      address: 'Ann, Rakhine',
+    ),
+  ];
 }

@@ -1,118 +1,73 @@
-// import 'package:hive_ce_flutter/hive_flutter.dart';
-// import 'package:hooks_riverpod/hooks_riverpod.dart';
-// import 'package:smart_appointment/core/core.dart';
-// import 'package:smart_appointment/features/notes/domain/models/note.dart';
-// import 'package:smart_appointment/features/notes/domain/repositories/note_repo.dart';
+import 'package:hive_ce_flutter/hive_flutter.dart';
+import 'package:smart_appointment/core/core.dart';
+import 'package:smart_appointment/features/appointments/domain/models/appointment.dart';
+import 'package:smart_appointment/features/appointments/domain/repositories/appointment_repo.dart';
 
-// final noteRepoProvider = Provider<NoteRepo>(
-//   (ref) => NoteRepoImpl(
-//     ref.watch(notesBoxProvider),
-//     ownerId: ref.watch(authStateProvider).asData?.value?.userId,
-//   ),
-// );
+class AppointmentRepoImpl implements AppointmentRepo {
+  const AppointmentRepoImpl(this._box);
 
-// class NoteRepoImpl implements NoteRepo {
-//   const NoteRepoImpl(this._box, {this.ownerId});
+  final Box<dynamic> _box;
 
-//   final Box<dynamic> _box;
-//   final String? ownerId;
+  @override
+  Future<List<Appointment>> getAll() async {
+    return _box.values.map((value) {
+      if (value is! Appointment) {
+        throw const AppointmentException(
+          'The appointments box contains an invalid value.',
+        );
+      }
+      return value;
+    }).toList(growable: false);
+  }
 
-//   @override
-//   Future<List<Note>> getAll() async {
-//     return _box.values
-//         .map((value) {
-//           if (value is! Note) {
-//             throw const NoteException(
-//               'The notes box contains an invalid value.',
-//             );
-//           }
-//           return value;
-//         })
-//         .where(_isVisible)
-//         .toList(growable: false);
-//   }
+  @override
+  Future<Appointment?> getById(String appointmentId) async {
+    _validateAppointmentId(appointmentId);
+    final value = _box.get(appointmentId);
+    if (value == null) return null;
+    if (value is! Appointment) {
+      throw const AppointmentException(
+        'The appointments box contains an invalid value.',
+      );
+    }
+    return value;
+  }
 
-//   @override
-//   Future<Note?> getById(String noteId) async {
-//     final directValue = _box.get(_storageKey(noteId));
-//     if (directValue != null) {
-//       if (directValue is! Note) {
-//         throw const NoteException('The notes box contains an invalid value.');
-//       }
-//       if (directValue.noteId == noteId && _isVisible(directValue)) {
-//         return directValue;
-//       }
-//     }
+  @override
+  Future<void> create(Appointment appointment) async {
+    _validateAppointmentId(appointment.appointmentId);
+    if (_box.containsKey(appointment.appointmentId)) {
+      throw AppointmentException(
+        'Appointment "${appointment.appointmentId}" already exists.',
+      );
+    }
+    await _box.put(appointment.appointmentId, appointment);
+  }
 
-//     for (final key in _box.keys) {
-//       final value = _box.get(key);
-//       if (value is! Note) {
-//         throw const NoteException('The notes box contains an invalid value.');
-//       }
-//       if (value.noteId == noteId && _isVisible(value)) return value;
-//     }
-//     return null;
-//   }
+  @override
+  Future<void> update(Appointment appointment) async {
+    _validateAppointmentId(appointment.appointmentId);
+    if (!_box.containsKey(appointment.appointmentId)) {
+      throw AppointmentException(
+        'Appointment "${appointment.appointmentId}" does not exist.',
+      );
+    }
+    await _box.put(appointment.appointmentId, appointment);
+  }
 
-//   @override
-//   Future<void> create(Note note) async {
-//     final noteId = note.noteId;
-//     if (noteId == null || noteId.isEmpty) {
-//       throw ArgumentError.value(noteId, 'note.noteId', 'Must not be empty.');
-//     }
-//     if (note.ownerId != ownerId) {
-//       throw ArgumentError.value(
-//         note.ownerId,
-//         'note.ownerId',
-//         'Owner mismatch.',
-//       );
-//     }
-//     final storageKey = _storageKeyForOwner(noteId, note.ownerId);
-//     if (_box.containsKey(storageKey)) {
-//       throw NoteException('A note with ID "$noteId" already exists.');
-//     }
-//     await _box.put(storageKey, note);
-//   }
+  @override
+  Future<void> delete(String appointmentId) async {
+    _validateAppointmentId(appointmentId);
+    await _box.delete(appointmentId);
+  }
 
-//   @override
-//   Future<void> update(Note note) async {
-//     final noteId = note.noteId;
-//     if (noteId == null || noteId.isEmpty) {
-//       throw ArgumentError.value(noteId, 'note.noteId', 'Must not be empty.');
-//     }
-//     final existingNote = await getById(noteId);
-//     if (existingNote == null) {
-//       throw NoteException('Note "$noteId" does not exist.');
-//     }
-//     final canClaimGuestNote =
-//         existingNote.ownerId == null && note.ownerId == ownerId;
-//     if (existingNote.ownerId != note.ownerId && !canClaimGuestNote) {
-//       throw ArgumentError.value(
-//         note.ownerId,
-//         'note.ownerId',
-//         'Owner mismatch.',
-//       );
-//     }
-
-//     final oldKey = _storageKeyForOwner(noteId, existingNote.ownerId);
-//     final newKey = _storageKeyForOwner(noteId, note.ownerId);
-//     await _box.put(newKey, note);
-//     if (oldKey != newKey) await _box.delete(oldKey);
-//   }
-
-//   @override
-//   Future<void> delete(String noteId) async {
-//     final note = await getById(noteId);
-//     if (note == null) return;
-//     await _box.delete(_storageKeyForOwner(noteId, note.ownerId));
-//   }
-
-//   String _storageKey(String noteId) =>
-//       ownerId == null ? noteId : '$ownerId::$noteId';
-
-//   bool _isVisible(Note note) =>
-//       ownerId == null || note.ownerId == null || note.ownerId == ownerId;
-
-//   String _storageKeyForOwner(String noteId, String? noteOwnerId) =>
-//       noteOwnerId == null ? noteId : '$noteOwnerId::$noteId';
-// }
+  void _validateAppointmentId(String appointmentId) {
+    if (appointmentId.trim().isEmpty) {
+      throw ArgumentError.value(
+        appointmentId,
+        'appointmentId',
+        'Must not be empty.',
+      );
+    }
+  }
+}

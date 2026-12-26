@@ -1,13 +1,13 @@
-// import 'package:smart_appointment/features/notes/domain/models/note.dart';
+import 'package:smart_appointment/features/appointments/domain/models/appointment.dart';
 
-// abstract interface class NoteRepo {
-//   Future<List<Note>> getAll();
+abstract interface class AppointmentRepo {
+  Future<List<Appointment>> getAll();
 
-//   Future<Note?> getById(String noteId);
+  Future<Appointment?> getById(String appointmentId);
 
-//   Future<void> create(Note note);
+  Future<void> create(Appointment appointment);
 
-//   Future<void> update(Note note);
+  Future<void> update(Appointment appointment);
 
-//   Future<void> delete(String noteId);
-// }
+  Future<void> delete(String appointmentId);
+}

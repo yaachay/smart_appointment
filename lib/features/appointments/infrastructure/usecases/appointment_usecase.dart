@@ -1,113 +1,133 @@
-// import 'dart:async';
+import 'package:smart_appointment/core/core.dart';
+import 'package:smart_appointment/features/appointments/domain/models/appointment.dart';
+import 'package:smart_appointment/features/appointments/domain/repositories/appointment_repo.dart';
 
-// import 'package:smart_appointment/core/services/uuid_service.dart';
-// import 'package:smart_appointment/core/synchronization/synchronization_service.dart';
-// import 'package:smart_appointment/features/notes/domain/models/note.dart';
-// import 'package:smart_appointment/features/notes/domain/repositories/note_repo.dart';
+Future<List<Appointment>> getAllAppointmentsUsecase(
+  AppointmentRepo repo,
+) async {
+  return sortAppointmentsByDate(await repo.getAll());
+}
 
-// Future<List<Note>> getAllNotesUsecase(NoteRepo repo) async {
-//   return sortNotesByUpdatedAt(await repo.getAll());
-// }
+Future<Appointment?> getAppointmentByIdUsecase(
+  AppointmentRepo repo,
+  String appointmentId,
+) {
+  return repo.getById(appointmentId);
+}
 
-// Future<Note?> getNoteByIdUsecase(NoteRepo repo, String noteId) {
-//   return repo.getById(noteId);
-// }
+Future<Appointment> createAppointmentUsecase(
+  AppointmentRepo repo,
+  Appointment appointment,
+) async {
+  _validateAppointmentId(appointment.appointmentId);
+  final now = DateTime.now().toUtc();
+  final createdAppointment = appointment.copyWith(
+    createdAt: appointment.createdAt ?? now,
+    updatedAt: appointment.updatedAt ?? now,
+  );
+  await repo.create(createdAppointment);
+  return createdAppointment;
+}
 
-// Future<Note> createNoteUsecase(
-//   NoteRepo repo, {
-//   required String content,
-//   String? ownerId,
-//   SynchronizationService? synchronizationService,
-// }) async {
-//   final now = DateTime.now().toUtc();
-//   final note = Note(
-//     noteId: UuidService.generate(),
-//     content: content,
-//     createdAt: now,
-//     updatedAt: now,
-//     ownerId: ownerId,
-//   );
-//   await repo.create(note);
-//   await _queueUpsert(
-//     synchronizationService,
-//     ownerId,
-//     note,
-//     activeUserId: ownerId,
-//   );
-//   return note;
-// }
+Future<Appointment> updateAppointmentUsecase(
+  AppointmentRepo repo,
+  Appointment appointment,
+) async {
+  _validateAppointmentId(appointment.appointmentId);
+  final existingAppointment = await repo.getById(appointment.appointmentId);
+  if (existingAppointment == null) {
+    throw AppointmentException(
+      'Appointment "${appointment.appointmentId}" does not exist.',
+    );
+  }
 
-// Future<Note> updateNoteUsecase(
-//   NoteRepo repo,
-//   Note note, {
-//   required String content,
-//   String? ownerId,
-//   SynchronizationService? synchronizationService,
-// }) async {
-//   final noteId = note.noteId;
-//   if (noteId == null || noteId.isEmpty) {
-//     throw ArgumentError.value(noteId, 'note.noteId', 'Must not be empty.');
-//   }
+  final updatedAppointment = appointment.copyWith(
+    createdAt:
+        existingAppointment.createdAt ??
+        appointment.createdAt ??
+        DateTime.now().toUtc(),
+    updatedAt: DateTime.now().toUtc(),
+  );
+  await repo.update(updatedAppointment);
+  return updatedAppointment;
+}
 
-//   final updatedNote = note.copyWith(
-//     content: content,
-//     updatedAt: DateTime.now().toUtc(),
-//     ownerId: ownerId ?? note.ownerId,
-//   );
-//   await repo.update(updatedNote);
-//   await _queueUpsert(
-//     synchronizationService,
-//     updatedNote.ownerId,
-//     updatedNote,
-//     activeUserId: ownerId,
-//   );
-//   return updatedNote;
-// }
+Future<void> deleteAppointmentUsecase(
+  AppointmentRepo repo,
+  String appointmentId,
+) async {
+  _validateAppointmentId(appointmentId);
+  final appointment = await repo.getById(appointmentId);
+  if (appointment == null) {
+    throw AppointmentException('Appointment "$appointmentId" does not exist.');
+  }
+  await repo.delete(appointmentId);
+}
 
-// Future<void> deleteNoteUsecase(
-//   NoteRepo repo,
-//   String noteId, {
-//   String? ownerId,
-//   SynchronizationService? synchronizationService,
-// }) async {
-//   if (noteId.isEmpty) {
-//     throw ArgumentError.value(noteId, 'noteId', 'Must not be empty.');
-//   }
-//   final note = await repo.getById(noteId);
-//   await repo.delete(noteId);
-//   final syncOwnerId = note?.ownerId ?? ownerId;
-//   if (syncOwnerId == null || synchronizationService == null) return;
-//   await synchronizationService.enqueueDelete(syncOwnerId, noteId);
-//   if (syncOwnerId == ownerId) {
-//     unawaited(
-//       synchronizationService.synchronize(syncOwnerId, showStatus: false),
-//     );
-//   }
-// }
+List<Appointment> filterAppointmentsUsecase(
+  Iterable<Appointment> appointments, {
+  Gender? gender,
+  DateTime? appointmentDate,
+}) {
+  return sortAppointmentsByDate(
+    appointments.where((appointment) {
+      final matchesGender =
+          gender == null || appointment.customerGender == gender;
+      final matchesDate =
+          appointmentDate == null ||
+          (appointment.appointmentDate.year == appointmentDate.year &&
+              appointment.appointmentDate.month == appointmentDate.month &&
+              appointment.appointmentDate.day == appointmentDate.day);
+      return matchesGender && matchesDate;
+    }),
+  );
+}
 
-// Future<void> _queueUpsert(
-//   SynchronizationService? synchronizationService,
-//   String? noteOwnerId,
-//   Note note, {
-//   required String? activeUserId,
-// }) async {
-//   if (noteOwnerId == null || synchronizationService == null) return;
-//   await synchronizationService.enqueueUpsert(noteOwnerId, note);
-//   if (noteOwnerId == activeUserId) {
-//     unawaited(
-//       synchronizationService.synchronize(noteOwnerId, showStatus: false),
-//     );
-//   }
-// }
+List<Appointment> searchAppointmentsUsecase(
+  Iterable<Appointment> appointments,
+  String query,
+) {
+  final normalizedQuery = query.trim().toLowerCase();
+  if (normalizedQuery.isEmpty) return sortAppointmentsByDate(appointments);
 
-// List<Note> sortNotesByUpdatedAt(Iterable<Note> notes) {
-//   final sorted = List<Note>.of(notes);
-//   sorted.sort((a, b) {
-//     final aDate = a.updatedAt ?? a.createdAt;
-//     final bDate = b.updatedAt ?? b.createdAt;
-//     if (aDate == null) return bDate == null ? 0 : 1;
-//     if (bDate == null) return -1;
-//     return bDate.compareTo(aDate);
-//   });
-//   return sorted;
-// }
+  return sortAppointmentsByDate(
+    appointments.where((appointment) {
+      return appointment.customerName.toLowerCase().contains(normalizedQuery) ||
+          appointment.customerPhone.toLowerCase().contains(normalizedQuery) ||
+          appointment.address.toLowerCase().contains(normalizedQuery);
+    }),
+  );
+}
+
+List<Appointment> filterAndSearchAppointmentsUsecase(
+  Iterable<Appointment> appointments, {
+  String query = '',
+  Gender? gender,
+  DateTime? appointmentDate,
+}) {
+  final filteredAppointments = filterAppointmentsUsecase(
+    appointments,
+    gender: gender,
+    appointmentDate: appointmentDate,
+  );
+  return searchAppointmentsUsecase(filteredAppointments, query);
+}
+
+List<Appointment> sortAppointmentsByDate(Iterable<Appointment> appointments) {
+  final sortedAppointments = List<Appointment>.of(appointments);
+  sortedAppointments.sort((a, b) {
+    final byDate = a.appointmentDate.compareTo(b.appointmentDate);
+    return byDate != 0 ? byDate : a.appointmentId.compareTo(b.appointmentId);
+  });
+  return sortedAppointments;
+}
+
+void _validateAppointmentId(String appointmentId) {
+  if (appointmentId.trim().isEmpty) {
+    throw ArgumentError.value(
+      appointmentId,
+      'appointmentId',
+      'Must not be empty.',
+    );
+  }
+}

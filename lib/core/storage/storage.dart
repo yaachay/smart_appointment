@@ -3,6 +3,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import 'hive_boxes.dart';
 
+export 'gender_adapter.dart';
 export 'hive_boxes.dart';
 export 'hive_initializer.dart';
 export 'hive_type_ids.dart';

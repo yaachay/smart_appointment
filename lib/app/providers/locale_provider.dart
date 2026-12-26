@@ -1,8 +1,8 @@
 import 'package:flutter/widgets.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:smart_appointment/app/localization/app_localization.dart';
 
 import 'app_providers.dart';
-import '../localization/app_localization.dart';
 
 class AppLocaleOption {
   const AppLocaleOption({required this.locale, required this.labelKey});

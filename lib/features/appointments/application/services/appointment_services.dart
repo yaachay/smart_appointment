@@ -1,138 +1,106 @@
-// import 'dart:async';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:smart_appointment/core/core.dart';
+import 'package:smart_appointment/features/appointments/domain/models/appointment.dart';
+import 'package:smart_appointment/features/appointments/domain/repositories/appointment_repo.dart';
+import 'package:smart_appointment/features/appointments/infrastructure/repositories/appointment_repo_impl.dart';
+import 'package:smart_appointment/features/appointments/infrastructure/usecases/appointment_usecase.dart'
+    as usecases;
 
-// import 'package:hooks_riverpod/hooks_riverpod.dart';
-// import 'package:smart_appointment/core/auth/auth.dart';
-// import 'package:smart_appointment/core/firebase/firebase_initializer.dart';
-// import 'package:smart_appointment/core/firebase/firebase_storage.dart';
-// import 'package:smart_appointment/core/storage/storage.dart';
-// import 'package:smart_appointment/core/synchronization/synchronization_service.dart';
-// import 'package:smart_appointment/features/notes/domain/models/note.dart';
-// import 'package:smart_appointment/features/notes/domain/repositories/note_repo.dart';
-// import 'package:smart_appointment/features/notes/infrastructure/repositories/note_repo_impl.dart';
-// import 'package:smart_appointment/features/notes/infrastructure/usecases/note_usecase.dart';
+final appointmentServicesProvider =
+    AsyncNotifierProvider<AppointmentServices, List<Appointment>>(
+      AppointmentServices.new,
+    );
 
-// typedef _NoteDependencies = ({
-//   NoteRepo repo,
-//   String? ownerId,
-//   SynchronizationService? synchronizationService,
-// });
+class AppointmentServices extends AsyncNotifier<List<Appointment>> {
+  @override
+  Future<List<Appointment>> build() {
+    return usecases.getAllAppointmentsUsecase(_repository());
+  }
 
-// final noteServicesProvider = AsyncNotifierProvider<NoteServices, List<Note>>(
-//   NoteServices.new,
-// );
+  Future<Appointment?> getAppointmentById(String appointmentId) {
+    return usecases.getAppointmentByIdUsecase(_repository(), appointmentId);
+  }
 
-// class NoteServices extends AsyncNotifier<List<Note>> {
-//   @override
-//   Future<List<Note>> build() async {
-//     final notesBox = ref.watch(notesBoxProvider);
-//     final authState = ref.watch(authStateProvider);
-//     if (authState.isLoading) return const <Note>[];
-//     if (authState.hasError) {
-//       return Future.error(authState.error!, authState.stackTrace!);
-//     }
-//     final user = authState.asData?.value;
-//     final synchronizationService =
-//         FirebaseInitializer.isInitialized && FirebaseNoteStorage.isSupported
-//         ? ref.read(synchronizationServiceProvider)
-//         : null;
-//     if (synchronizationService != null) {
-//       synchronizationService.onLocalNotesChanged = () {
-//         if (state.hasValue) unawaited(_refresh(synchronizeRemote: false));
-//       };
-//       final userId = user?.userId;
-//       if (userId != null) {
-//         await synchronizationService.synchronize(userId, showStatus: true);
-//       }
-//     }
+  Future<Appointment> createAppointment(Appointment appointment) async {
+    final appointments = await future;
+    final createdAppointment = await usecases.createAppointmentUsecase(
+      _repository(),
+      appointment,
+    );
+    state = AsyncData(
+      usecases.sortAppointmentsByDate([...appointments, createdAppointment]),
+    );
+    return createdAppointment;
+  }
 
-//     return getAllNotesUsecase(NoteRepoImpl(notesBox, ownerId: user?.userId));
-//   }
+  Future<Appointment> updateAppointment(Appointment appointment) async {
+    final appointments = await future;
+    final updatedAppointment = await usecases.updateAppointmentUsecase(
+      _repository(),
+      appointment,
+    );
+    state = AsyncData(
+      usecases.sortAppointmentsByDate([
+        ...appointments.where(
+          (current) =>
+              current.appointmentId != updatedAppointment.appointmentId,
+        ),
+        updatedAppointment,
+      ]),
+    );
+    return updatedAppointment;
+  }
 
-//   Future<Note?> getNoteById(String noteId) {
-//     final dependencies = _dependencies();
-//     return getNoteByIdUsecase(dependencies.repo, noteId);
-//   }
+  Future<void> deleteAppointment(String appointmentId) async {
+    final appointments = await future;
+    await usecases.deleteAppointmentUsecase(_repository(), appointmentId);
+    state = AsyncData(
+      appointments
+          .where((appointment) => appointment.appointmentId != appointmentId)
+          .toList(growable: false),
+    );
+  }
 
-//   Future<Note> createNote({required String content}) async {
-//     final currentNotes = await future;
-//     final dependencies = _dependencies();
-//     final note = await createNoteUsecase(
-//       dependencies.repo,
-//       content: content,
-//       ownerId: dependencies.ownerId,
-//       synchronizationService: dependencies.synchronizationService,
-//     );
-//     final latestNotes = state.asData?.value ?? currentNotes;
-//     state = AsyncData(sortNotesByUpdatedAt([...latestNotes, note]));
-//     return note;
-//   }
+  List<Appointment> filterAppointments(
+    Iterable<Appointment> appointments, {
+    Gender? gender,
+    DateTime? appointmentDate,
+  }) {
+    return usecases.filterAppointmentsUsecase(
+      appointments,
+      gender: gender,
+      appointmentDate: appointmentDate,
+    );
+  }
 
-//   Future<Note> updateNote(Note note, {required String content}) async {
-//     final currentNotes = await future;
-//     final dependencies = _dependencies();
-//     final updatedNote = await updateNoteUsecase(
-//       dependencies.repo,
-//       note,
-//       content: content,
-//       ownerId: dependencies.ownerId,
-//       synchronizationService: dependencies.synchronizationService,
-//     );
-//     final latestNotes = state.asData?.value ?? currentNotes;
-//     state = AsyncData(
-//       sortNotesByUpdatedAt([
-//         ...latestNotes.where((current) => current.noteId != updatedNote.noteId),
-//         updatedNote,
-//       ]),
-//     );
-//     return updatedNote;
-//   }
+  List<Appointment> searchAppointments(
+    Iterable<Appointment> appointments,
+    String query,
+  ) {
+    return usecases.searchAppointmentsUsecase(appointments, query);
+  }
 
-//   Future<void> deleteNote(String noteId) async {
-//     final currentNotes = await future;
-//     final dependencies = _dependencies();
-//     await deleteNoteUsecase(
-//       dependencies.repo,
-//       noteId,
-//       ownerId: dependencies.ownerId,
-//       synchronizationService: dependencies.synchronizationService,
-//     );
-//     final latestNotes = state.asData?.value ?? currentNotes;
-//     state = AsyncData(
-//       latestNotes.where((note) => note.noteId != noteId).toList(),
-//     );
-//   }
+  List<Appointment> queryAppointments(
+    Iterable<Appointment> appointments, {
+    String query = '',
+    Gender? gender,
+    DateTime? appointmentDate,
+  }) {
+    return usecases.filterAndSearchAppointmentsUsecase(
+      appointments,
+      query: query,
+      gender: gender,
+      appointmentDate: appointmentDate,
+    );
+  }
 
-//   Future<void> refresh() async {
-//     await _refresh(synchronizeRemote: true);
-//   }
+  Future<void> refresh() async {
+    state = const AsyncLoading();
+    state = await AsyncValue.guard(
+      () => usecases.getAllAppointmentsUsecase(_repository()),
+    );
+  }
 
-//   Future<void> _refresh({required bool synchronizeRemote}) async {
-//     state = const AsyncLoading();
-//     final dependencies = _dependencies();
-//     state = await AsyncValue.guard(() async {
-//       final ownerId = dependencies.ownerId;
-//       final synchronizationService = dependencies.synchronizationService;
-//       if (synchronizeRemote &&
-//           ownerId != null &&
-//           synchronizationService != null) {
-//         await synchronizationService.synchronize(ownerId, showStatus: true);
-//       }
-//       return getAllNotesUsecase(dependencies.repo);
-//     });
-//   }
-
-//   _NoteDependencies _dependencies() {
-//     final userId = ref.read(authStateProvider).asData?.value?.userId;
-//     final notesBox = ref.read(notesBoxProvider);
-//     final synchronizationService =
-//         FirebaseInitializer.isInitialized && FirebaseNoteStorage.isSupported
-//         ? ref.read(synchronizationServiceProvider)
-//         : null;
-
-//     return (
-//       repo: NoteRepoImpl(notesBox, ownerId: userId),
-//       ownerId: userId,
-//       synchronizationService: synchronizationService,
-//     );
-//   }
-// }
+  AppointmentRepo _repository() =>
+      AppointmentRepoImpl(ref.read(appointmentBoxProvider));
+}

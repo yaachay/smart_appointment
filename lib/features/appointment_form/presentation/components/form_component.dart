@@ -29,12 +29,6 @@ class FormComponent extends HookWidget {
 
   @override
   Widget build(BuildContext context) {
-    final selectedAppointmentDate = appointmentDate.value;
-    final localizations = MaterialLocalizations.of(context);
-    final appointmentDateLabel = selectedAppointmentDate == null
-        ? 'selectAppointmentDate'.tr()
-        : '${localizations.formatMediumDate(selectedAppointmentDate)} • '
-              '${localizations.formatTimeOfDay(TimeOfDay.fromDateTime(selectedAppointmentDate))}';
     final avatarPath = customerAvator.value;
     final avatarFile = avatarPath == null ? null : File(avatarPath);
 
@@ -68,6 +62,7 @@ class FormComponent extends HookWidget {
                   Text('profilePhoto'.tr(), style: AppStyles.labelMedium),
                 ],
               ),
+              isOptional: true,
               child: CupertinoBtn(
                 onPressed: () async {
                   await showImagePicker(
@@ -195,6 +190,7 @@ class FormComponent extends HookWidget {
                   Text('dateOfBirth'.tr(), style: AppStyles.labelMedium),
                 ],
               ),
+              isOptional: true,
               child: CupertinoBtn(
                 onPressed: () async {
                   final now = DateTime.now();

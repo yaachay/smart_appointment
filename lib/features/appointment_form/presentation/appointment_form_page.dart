@@ -7,6 +7,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:smart_appointment/app/app.dart';
 import 'package:smart_appointment/core/core.dart';
 import 'package:smart_appointment/features/appointment_form/presentation/components/components.dart';
+import 'package:smart_appointment/features/appointments/application/services/appointment_services.dart';
 import 'package:smart_appointment/features/appointments/domain/models/models.dart';
 
 class AppointmentFormPage extends HookConsumerWidget {
@@ -36,22 +37,55 @@ class AppointmentFormPage extends HookConsumerWidget {
     }, [appointment]);
 
     Future<void> submit() async {
-      if (!(formKey.currentState?.validate() ?? false)) return;
+      if (!(formKey.currentState?.validate() ?? false)) {
+        Toast.warning(context, 'pleaseCompleteRequiredFields'.tr());
+        return;
+      }
+
+      final gender = selectedGender.value;
+      if (gender == null) {
+        Toast.warning(context, 'genderRequired'.tr());
+        return;
+      }
+
+      final selectedAppointmentDate = appointmentDate.value;
+      if (selectedAppointmentDate == null) {
+        Toast.warning(context, 'appointmentDateRequired'.tr());
+        return;
+      }
 
       final now = DateTime.now().toUtc();
       final result = Appointment(
         appointmentId: appointment?.appointmentId ?? UuidService.generate(),
         customerName: nameController.text.trim(),
         customerPhone: phoneController.text.trim(),
-        customerGender: selectedGender.value!,
+        customerGender: gender,
         customerAvator: customerAvator.value,
         customerDOB: customerDOB.value,
-        appointmentDate: appointmentDate.value ?? DateTime.now().toUtc(),
+        appointmentDate: selectedAppointmentDate,
         address: addressController.text.trim(),
         createdAt: appointment?.createdAt ?? now,
         updatedAt: now,
       );
-      context.pop(result);
+      try {
+        final service = ref.read(appointmentServicesProvider.notifier);
+        if (appointment == null) {
+          await service.createAppointment(result);
+        } else {
+          await service.updateAppointment(result);
+        }
+        if (!context.mounted) return;
+        Toast.success(
+          context,
+          appointment == null
+              ? 'appointmentCreated'.tr()
+              : 'appointmentUpdated'.tr(),
+        );
+        context.pop();
+      } catch (error) {
+        if (!context.mounted) return;
+        Toast.error(context, error.toString());
+      }
     }
 
     return Scaffold(
@@ -62,7 +96,7 @@ class AppointmentFormPage extends HookConsumerWidget {
         actions: [
           if (appointment != null)
             IconButton(
-              onPressed: () => _deleteAppointment(context),
+              onPressed: () => _deleteAppointment(context, ref),
               icon: const Icon(Icons.delete_rounded),
               color: Colors.red,
               tooltip: 'delete'.tr(),
@@ -105,7 +139,7 @@ class AppointmentFormPage extends HookConsumerWidget {
     );
   }
 
-  Future<void> _deleteAppointment(BuildContext context) async {
+  Future<void> _deleteAppointment(BuildContext context, WidgetRef ref) async {
     final confirm = await showConfirmDialog(
       context: context,
       title: 'deleteAppointmentConfirmation'.tr(),
@@ -114,7 +148,17 @@ class AppointmentFormPage extends HookConsumerWidget {
       cancelText: 'cancel'.tr(),
     );
     if (confirm ?? false) {
-      //TODO: delete appointment logic here
+      try {
+        await ref
+            .read(appointmentServicesProvider.notifier)
+            .deleteAppointment(appointment!.appointmentId);
+        if (!context.mounted) return;
+        Toast.success(context, 'appointmentDeleted'.tr());
+        context.pop();
+      } catch (error) {
+        if (!context.mounted) return;
+        Toast.error(context, error.toString());
+      }
     }
   }
 }

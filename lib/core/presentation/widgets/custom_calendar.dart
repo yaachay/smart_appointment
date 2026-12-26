@@ -262,7 +262,7 @@ class CustomCalendar extends HookWidget {
             itemCount: days.value.length,
             gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: 7,
-              childAspectRatio: .65,
+              childAspectRatio: .7,
               mainAxisSpacing: 1,
               crossAxisSpacing: 1,
             ),
@@ -323,7 +323,10 @@ class CustomCalendar extends HookWidget {
                           top: 5,
                           right: 5,
                           child: Container(
-                            padding: const EdgeInsets.all(2),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 4,
+                              vertical: 2,
+                            ),
                             decoration: BoxDecoration(
                               borderRadius: BorderRadius.circular(
                                 AppStyles.radiusXs,
